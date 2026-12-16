@@ -3,6 +3,64 @@
 This project follows [Semantic Versioning](https://semver.org/). The upstream
 Superpowers version each release vendors is listed under it.
 
+## 1.1.0 — 2026-12-16
+
+Upstream: obra/superpowers v7.1.0 (`522986da`), up from v6.4.2.
+
+**Changed upstream** (the parts that matter most on DSH; see upstream's release
+notes for the rest)
+
+- **Brainstorming** has a builder check: a fresh subagent reads the written
+  design and reports what it would still have to guess.
+- **Finishing a branch** now stops before removing a worktree that holds files
+  that were never committed, including ignored `.superpowers/` work, and asks.
+- **Running a plan from `main`** starts a new branch.
+- **Subagent-driven development** moved its detail into `references/`, and its
+  helper scripts now stop outside a git working tree that has a commit.
+
+`skills/` now holds 81 upstream files. 80 are byte-identical, and the one
+exception is still the pointer line in `using-superpowers`.
+
+**Changed in `dsh-tools.md`** (checked against DSH's tool source at
+0.3.0-rc.3, pinned by `test/mapping.test.js`)
+
+- **Finished subagents can be resumed** with `send_message`. The old text said
+  their id is rejected, which would have blocked the fix rounds that resume the
+  implementer. A fresh dispatch is now the fallback.
+- **Waiting:** `wait_agent` with `timeout_ms` of 5 to 10 minutes, as the skills
+  ask. Its default is 30 seconds.
+- **Uncommitted-work check in PowerShell.** The skill's `find ... || true` is a
+  parse error in Windows PowerShell, which could be misread as "nothing to lose"
+  before a worktree is removed.
+- **`&&` and `||`** do not parse in Windows PowerShell 5.1: run commands one at a
+  time and check `$LASTEXITCODE`.
+- **Worktrees:** names `enter_worktree`/`exit_worktree` (optional in DSH), and the
+  Windows sandbox limit on committing from a linked worktree.
+- **`interrupt_agent` and `ask_user_question`** are described as conditional: not
+  every DSH session lists them.
+- **Scripts** run by absolute path from the working tree.
+- **Removed** the `task-done` silent-failure note, which upstream fixed in v7.0.0.
+
+**Known issue**
+
+- The optional gate (off by default) covers `write` and `edit` only. DSH 0.3
+  enables an `apply_patch` tool by default, and the gate does not see it.
+
+**Compatibility**
+
+- Peer ranges and `engines` are unchanged: `>=0.2.0-rc.2` accepts 0.3.0-rc.3, and
+  the bundle installs and loads there.
+
+**Verified** (DSH 0.3.0-rc.3, Windows 11, headless)
+
+- `npm run verify`: 147/147, including seven new mapping tests and one
+  tightened one, each seen failing first.
+- Live sessions, one run each: bootstrap present once; "Let's make a react todo
+  list" loads brainstorming and builds nothing; a finished subagent answers a
+  follow-up; the builder check runs in a fresh subagent; finishing a branch merges
+  it and keeps a worktree that holds uncommitted plan work.
+- Not run for this release: DSH Desktop, `eval:harness`, the armed gate.
+
 ## 1.0.1 — 2026-10-02
 
 Upstream: obra/superpowers v6.4.2 (unchanged).

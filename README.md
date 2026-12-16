@@ -12,9 +12,9 @@ review), packaged as one DSH bundle.
 
 | | |
 |---|---|
-| Upstream | `obra/superpowers` **v6.4.2**, commit `8ca22dba` ([pin](upstream/pin.json)) |
-| Skills | all 15, with every upstream file under `skills/` (74), each verified by git blob hash. 73 are byte-identical to upstream |
-| Tested on | DeepSeek Harness Desktop `0.2.0-rc.2`, Windows 11 |
+| Upstream | `obra/superpowers` **v7.1.0**, commit `522986da` ([pin](upstream/pin.json)) |
+| Skills | all 15, with every upstream file under `skills/` (81), each verified by git blob hash. 80 are byte-identical to upstream |
+| Tested on | DeepSeek Harness `0.3.0-rc.3` (headless sessions), Windows 11. Releases 1.0.x were tested on Desktop `0.2.0-rc.2` |
 
 ## What you get
 
@@ -54,7 +54,7 @@ From the DSH Desktop **Plugins** page, choose **Install**, then enter:
 This installs the latest release from [npm](https://www.npmjs.com/package/@blugart-dev/dsh-superpowers),
 and DSH's plugin manager checks compatibility before downloading anything.
 To install straight from GitHub instead, use
-`github:blugart-dev/dsh-superpowers#v1.0.1` (a release tag) or
+`github:blugart-dev/dsh-superpowers#v1.1.0` (a release tag) or
 `github:blugart-dev/dsh-superpowers` (tracks `main`).
 
 You can also ask an agent in Creator mode:
@@ -116,7 +116,8 @@ restate every field you need:
   skill. The announcement and the skill catalog deliberately don't, because when
   they did, agents loaded it as a ritual instead of a real skill.
 - **Arming.** The gate refuses to arm if its escape hatch does not resolve.
-- **Limits.** The gate cannot see shell writes, and its behaviour in forked
+- **Limits.** The gate covers the `write` and `edit` tools only. It cannot see
+  shell writes or DSH 0.3's `apply_patch` tool, and its behaviour in forked
   subagents depends on what the fork inherits (see docs/VERIFYING.md).
 
 Every row also accepts `diagnosticsLog: <absolute path>`. Each activation decision
@@ -143,9 +144,10 @@ section is empty in delegated sessions (`delegationDepth > 0`). Set
 
 ## Known limitations
 
-- **Tested platforms.** Live sessions have run on Windows 11 with DSH Desktop
-  only. The `compat` workflow checks that the bundle composes on Ubuntu and
-  Windows, but makes no model calls. macOS is untested.
+- **Tested platforms.** Live sessions have run on Windows 11 only. This release
+  was tested in headless sessions, not in DSH Desktop. The `compat` workflow
+  checks that the bundle composes on Ubuntu and Windows, but makes no model
+  calls. macOS is untested.
 - **Models.** Tested only with DeepSeek's models, mostly `deepseek-flash`.
 - **No effectiveness numbers.** The tests check that the methodology fires: the
   right skill loads before code, tests come first, and verification is fresh.
@@ -159,7 +161,8 @@ section is empty in delegated sessions (`delegationDepth > 0`). Set
 - **Wrap-up verification.** In about a third of wrap-up turns the model restates
   an earlier test result instead of re-running the tests, even though
   `verification-before-completion` forbids it (see [CHANGELOG.md](CHANGELOG.md)).
-- **The gate is opt-in** and cannot see writes made through the shell.
+- **The gate is opt-in** and cannot see writes made through the shell or through
+  `apply_patch`, which DSH 0.3 enables by default.
 
 ## Uninstall
 

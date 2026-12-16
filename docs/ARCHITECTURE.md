@@ -80,7 +80,8 @@ DSH profile
   - **`requiredSkills`** (default `[]`, meaning any skill) narrows which loaded
     skills unlock writes. The reader records every successful load, in order.
 - **Known limits.**
-  - It cannot see shell writes.
+  - It cannot see shell writes, nor writes through `apply_patch`, which DSH 0.3
+    enables by default.
   - Forks inherit only completed turns, so a skill loaded earlier in the same
     turn may not be in the fork's log. The `gate-fork` scenario records which
     path a fork takes.
@@ -94,7 +95,7 @@ This follows upstream's
 which says skills are shared verbatim by every harness. A port adds a tool
 mapping and a bootstrap, and "never reaches into `skills/*/SKILL.md`".
 
-- **Upstream files.** 73 of the 74 are byte-identical. `using-superpowers/SKILL.md`
+- **Upstream files.** 80 of the 81 are byte-identical. `using-superpowers/SKILL.md`
   gains one line in its Platform Adaptation list, the only edit the guide allows.
 - **The mapping.** `using-superpowers/references/dsh-tools.md` maps actions to DSH
   tools. It also covers the `superpowers:` prefix: DSH resolves bare kebab-case
@@ -134,7 +135,8 @@ Harness notes". The full harness was re-run after the switch to verbatim skills.
   `>=0.2.0-rc.2`. DSH checks these ranges before it imports the bundle.
 - **Optional peers.** The peers are marked optional so pnpm does not try to
   install them; the Host supplies them.
-- **Tested version.** Behaviour has been tested only on DSH Desktop `0.2.0-rc.2`
-  on Windows. Composition is also checked on Linux by the `compat` workflow. The
+- **Tested versions.** Behaviour has been tested only on Windows: DSH
+  `0.3.0-rc.3` in headless sessions (1.1.0), and DSH Desktop `0.2.0-rc.2`
+  (1.0.x). Composition is also checked on Linux by the `compat` workflow. The
   mapping is written per platform, but its macOS and Linux guidance has not been
   exercised in sessions.

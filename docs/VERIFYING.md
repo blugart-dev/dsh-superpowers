@@ -2,9 +2,9 @@
 
 ## Verified so far
 
-These results come from a headless profile on DSH `0.2.0-rc.2` (Windows 11), with
-the bundle installed from GitHub. See the CONTRIBUTING "End-to-end test" section
-for the procedure.
+Unless a row says otherwise, these results come from release 1.0.x in a headless
+profile on DSH `0.2.0-rc.2` (Windows 11), with the bundle installed from GitHub.
+See the CONTRIBUTING "End-to-end test" section for the procedure.
 
 | Behaviour | Evidence from the session log |
 |---|---|
@@ -22,12 +22,17 @@ for the procedure.
 | Upstream acceptance test ("Let's make a react todo list" → brainstorming before code) | `acceptance` 3/3 |
 | Verbatim skills: `superpowers:<name>` loads `<name>` via the mapping | `prefix` 3/3, bare name directly |
 | System prompt not repeated per step | 186-step session: one system-prompt event, bootstrap once |
+| 1.1.0 on DSH `0.3.0-rc.3`: bootstrap once, skills served, "react todo list" → brainstorming, nothing built | `inspect-session` on one headless session each |
+| 1.1.0 on DSH `0.3.0-rc.3`: builder check runs in a fresh `subagent` | 1 session: prompt file read, subagent dispatched, its questions relayed |
+| 1.1.0 on DSH `0.3.0-rc.3`: worktree with uncommitted plan work is kept | 1 session: the mapping's PowerShell check listed the directory, and the worktree stayed |
 
 **Not yet verified:**
 
 - **Behaviour on macOS and Linux.** The `compat` workflow covers composition on
   Linux only.
 - **Starting the visual companion as a DSH job,** and its page in a browser.
+- **Release 1.1.0 in DSH Desktop,** its `eval:harness` scenarios, and the armed
+  gate on DSH 0.3.
 
 A successful install proves nothing about what the model receives. Verify the
 outcome from DSH's own session log instead.

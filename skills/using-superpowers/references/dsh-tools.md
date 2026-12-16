@@ -10,8 +10,8 @@ Skills describe actions. On DeepSeek Harness (DSH) they map to these tools.
 | Run a shell command | the shell tool: `pwsh` on Windows (native `C:\...` paths, `$env:NAME`); on macOS and Linux, the shell tool your session lists |
 | Run a long-lived command (a server, a watcher) | start it as a managed job instead of a blocking call; read it with `job_output`, stop it with `job_kill` |
 | Create / update todos | `todo_write`. Each call replaces the whole list, so send every item, not only the changed ones. |
-| Ask your human partner | `ask_user_question` |
-| Dispatch a subagent | `subagent` (fresh context: pass everything it needs) or `subagent_fork` (inherits this conversation's completed turns). It runs in the background; you are notified when it finishes, and its final report is the result. Stop a running one with `interrupt_agent`. |
+| Ask your human partner | `ask_user_question`. If your session does not list it, ask in your reply and end the turn. |
+| Dispatch a subagent | `subagent` (fresh context: pass everything it needs) or `subagent_fork` (inherits this conversation's completed turns). It runs in the background; you are notified when it finishes, and its final report is the result. Stop a running one with `interrupt_agent`, if your session lists it. |
 | Fetch a URL / search the web | `web_fetch` / `web_search` |
 | Leave plan mode | `exit_plan_mode` |
 
@@ -24,9 +24,9 @@ Skills describe actions. On DeepSeek Harness (DSH) they map to these tools.
   Agents that write the same checkout are not independent: run one implementer
   at a time there, and overlap only read-only work such as a review of a
   committed diff.
-- Delegation depth is 1 and enforced: a subagent cannot dispatch its own subagents
-  (it fails with "subagent depth 2 exceeds maxDepth 1"). Say so in implementer and
-  reviewer briefs.
+- Delegation depth is 1 by default and enforced: a subagent cannot dispatch its
+  own subagents (it fails with "subagent depth 2 exceeds maxDepth 1"). Say so in
+  implementer and reviewer briefs.
 - Choosing a subagent's model needs DSH's subagent model selection setting,
   which is off by default. When it is on, `subagent` takes `provider` and `model`
   and `list_subagent_models` lists the allowed routes. When it is off, every
@@ -34,11 +34,13 @@ Skills describe actions. On DeepSeek Harness (DSH) they map to these tools.
 - Hand artifacts over as files. Text pasted into a dispatch prompt stays in your
   context for the rest of the session.
 - A subagent's report is a claim. Verify it by reading what it changed.
-- Do not count on continuing a subagent after it finishes. `list_agents`,
-  `send_message` and `wait_agent` address live agents; with the agent-team
-  bundle installed they address teammates only, and a finished subagent's id is
-  rejected. For a follow-up, such as a fix round, dispatch a fresh subagent with
-  the brief, its previous report and the findings as files.
+- Resume a subagent with `send_message`, addressed by the name or id its
+  dispatch returned. This also works on a finished subagent, which keeps its
+  context: use it where a skill resumes the implementer for a fix round. If the
+  message is rejected, dispatch a fresh subagent with the brief, its previous
+  report and the findings as files.
+- When idle, wait with `wait_agent` and `timeout_ms` of 300000 to 600000; the
+  default is only 30 seconds. Between waits, check `list_agents`.
 - Do not let several agents amend or rebase a shared branch. Each one commits
   new commits only; rewriting history is the controller's call.
 
@@ -62,18 +64,33 @@ $bash = Join-Path (Split-Path (Split-Path (Split-Path (git --exec-path)))) 'bin\
 you pick. Don't try other bash paths. Do the script's work directly in PowerShell
 and say so, or ask your human partner to run it outside the sandbox.
 
-- Run scripts from where they are installed: some call sibling scripts by
-  relative path.
-- `task-done` exits 1 with no message when the test command prints nothing; use
-  a test command that reports its result.
+- Call a script by its absolute path, with the working tree you are executing in
+  as the current directory. Do not copy it: some call sibling scripts.
 - The brainstorming server runs in the foreground under Git Bash. Start it as a
   managed job and take the URL from the `server-started` JSON line it prints.
 - `render-graphs.js` needs Graphviz's `dot`. Check `dot -V` before offering to
   render; without it, keep diagrams inline as DOT code blocks.
 - If no bash is available, do the script's work directly and say so.
 
+## Worktrees
+
+- `enter_worktree` and `exit_worktree` are DSH's native worktree tools. They come
+  with an optional bundle; if your session does not list them, use the
+  `git worktree` fallback. `enter_worktree` branches from local HEAD and moves the
+  session into `.agents/worktrees/<name>`. The host owns that directory: leave it
+  in place when finishing.
+- On Windows the sandbox denies `git add` and `git commit` once the session has
+  moved into a linked worktree. Report it and ask. Commits to a `.worktrees/<name>`
+  worktree work while the session stays at the repository root.
+
 ## Windows shell differences
 
+- `&&` and `||` do not parse in Windows PowerShell 5.1. Run the commands one at a
+  time and check `$LASTEXITCODE` before the next.
+- Before removing a worktree, the skills list leftover work with `find ... || true`.
+  In PowerShell, from the top of the worktree:
+  `Get-ChildItem -Force -Directory .superpowers/sdd, .superpowers/brainstorm -ErrorAction SilentlyContinue`
+  A parse error is not an empty result: remove nothing until this has run cleanly.
 - Bash snippets that illustrate a technique: apply the technique in PowerShell
   rather than pasting POSIX syntax.
 - Git prints forward-slash paths. Compare `(Resolve-Path (git rev-parse --git-dir)).Path`

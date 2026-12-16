@@ -8,9 +8,9 @@
 
 | | |
 |---|---|
-| 上游 | `obra/superpowers` **v6.4.2**，提交 `8ca22dba`（[pin](upstream/pin.json)） |
-| 技能 | 全部 15 个技能，上游 `skills/` 下的 74 个文件，每个文件都经过 git blob 哈希校验；其中 73 个与上游逐字节一致 |
-| 已测试 | DeepSeek Harness Desktop `0.2.0-rc.2`，Windows 11 |
+| 上游 | `obra/superpowers` **v7.1.0**，提交 `522986da`（[pin](upstream/pin.json)） |
+| 技能 | 全部 15 个技能，上游 `skills/` 下的 81 个文件，每个文件都经过 git blob 哈希校验；其中 80 个与上游逐字节一致 |
+| 已测试 | DeepSeek Harness `0.3.0-rc.3`（无头会话），Windows 11。1.0.x 版本在 Desktop `0.2.0-rc.2` 上测试 |
 
 ## 包含什么
 
@@ -38,7 +38,7 @@
 @blugart-dev/dsh-superpowers
 ```
 
-这会从 [npm](https://www.npmjs.com/package/@blugart-dev/dsh-superpowers) 安装最新版本，DSH 的插件管理器会在下载前检查兼容性。也可以直接从 GitHub 安装：`github:blugart-dev/dsh-superpowers#v1.0.1`（固定版本标签）或 `github:blugart-dev/dsh-superpowers`（跟随 `main`）。
+这会从 [npm](https://www.npmjs.com/package/@blugart-dev/dsh-superpowers) 安装最新版本，DSH 的插件管理器会在下载前检查兼容性。也可以直接从 GitHub 安装：`github:blugart-dev/dsh-superpowers#v1.1.0`（固定版本标签）或 `github:blugart-dev/dsh-superpowers`（跟随 `main`）。
 
 也可以在 Creator 模式下让智能体执行：
 `plugin_manager { action: install_bundle, spec: "@blugart-dev/dsh-superpowers" }`。
@@ -69,19 +69,19 @@ plugin_manager { action: set_plugin, target: dsh-superpowers-bootstrap, enabled:
 例如 `[test-driven-development, systematic-debugging]`；默认空列表表示任何技能都可以。
 门禁自带的恢复技能 `superpowers-workflow` 始终能解除门禁，因此会话不会被锁死。
 
-门禁的局限：它看不到 shell 写入；它只在拒绝消息中给出恢复技能的名称，不会提前宣传。
+门禁的局限：它只覆盖 `write` 和 `edit`，看不到 shell 写入，也看不到 DSH 0.3 的 `apply_patch` 写入；它只在拒绝消息中给出恢复技能的名称，不会提前宣传。
 
 技能名称冲突、子智能体与诊断日志（`diagnosticsLog`）等细节，请参阅 [README.md](README.md)。
 
 ## 已知局限
 
-- **测试平台**：实际会话只在 Windows 11 + DSH Desktop 上运行过。`compat` 工作流在 Ubuntu 和 Windows 上检查捆绑包能否组装，但不调用模型。macOS 未测试。
+- **测试平台**：实际会话只在 Windows 11 上运行过；本版本在无头会话中测试，未在 DSH Desktop 中测试。`compat` 工作流在 Ubuntu 和 Windows 上检查捆绑包能否组装，但不调用模型。macOS 未测试。
 - **模型**：只用 DeepSeek 的模型测试过，主要是 `deepseek-flash`。
 - **没有效果数据**：测试检查的是方法论是否生效（写代码前加载正确的技能、先写测试、验证是新鲜的），并不衡量项目是否因此做得更好，也不声称任何此类数字。
 - **子智能体的模型**：上游的子智能体驱动开发会为每个子智能体选择模型。在 DSH 上这需要开启子智能体模型选择设置（默认关闭）；否则所有子智能体都使用当前会话的模型。
 - **映射仍在完善中**：到目前为止，每次长时间的实地测试都发现了 DSH 工具映射中需要修正的地方。预计后续补丁版本还会有修正。
 - **收尾时的验证**：在大约三分之一的收尾回合中，模型会复述之前的测试结果，而不是重新运行测试，尽管 `verification-before-completion` 明确禁止这样做（见 [CHANGELOG.md](CHANGELOG.md)）。
-- **门禁需要手动开启**，并且看不到通过 shell 进行的写入。
+- **门禁需要手动开启**，并且看不到通过 shell 或 `apply_patch`（DSH 0.3 默认启用）进行的写入。
 
 ## 卸载
 

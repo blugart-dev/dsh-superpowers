@@ -66,6 +66,55 @@ test('todo_write replaces the whole list on every call', () => {
   assert.match(mapping, /todo_write[^\n]*(entire|whole) list/i);
 });
 
-test('interrupt_agent stops a running subagent', () => {
-  assert.match(mapping, /interrupt_agent/);
+test('interrupt_agent stops a running subagent, when the session has it', () => {
+  // DSH 0.3.0 composes the tool with `interrupt: false` in its own profiles, so
+  // a live headless session does not list it.
+  assert.match(mapping, /interrupt_agent[^|]*(if|when) your (session|tool list)/i);
+});
+
+test('a finished subagent is continued with send_message, with a fresh dispatch as fallback', () => {
+  // SDD fix rounds 1-3 resume the original implementer. The mapping used to say
+  // a finished subagent's id is rejected; DSH 0.3.0 accepted the follow-up live.
+  assert.doesNotMatch(mapping, /Do not count on continuing a subagent/);
+  assert.match(mapping, /send_message[\s\S]{0,200}finished subagent/i);
+  assert.match(mapping, /dispatch a\s+fresh\s+(subagent|one)/i);
+});
+
+test('waiting on subagents names wait_agent and its unit', () => {
+  // SDD asks for bounded stretches of five to ten minutes; the tool's default is
+  // 30 seconds, which is the short polling the skill forbids.
+  assert.match(mapping, /wait_agent[\s\S]{0,120}timeout_ms/);
+});
+
+test('the uncommitted-work check before worktree removal has a PowerShell form', () => {
+  // finishing-a-development-branch runs `find ... 2>/dev/null || true` and reads
+  // empty output as "safe to remove". In Windows PowerShell that line is a parse
+  // error and prints no directories, so .superpowers/ work could be deleted.
+  assert.match(mapping, /Get-ChildItem[^\n]*\.superpowers\/sdd[^\n]*\.superpowers\/brainstorm/);
+  assert.match(mapping, /error is not an empty\s+(result|listing)/i);
+});
+
+test('command chains: && and || do not parse in Windows PowerShell', () => {
+  // 7.x skills chain with them (`git add ... && git commit ...`).
+  assert.match(mapping, /`&&` (and|or) `\|\|`/);
+  assert.match(mapping, /\$LASTEXITCODE/);
+});
+
+test('native worktree tools are named, and their worktrees are left to the host', () => {
+  // using-git-worktrees prefers a native tool; finishing-a-development-branch
+  // removes only .worktrees/, worktrees/ or a declared directory.
+  assert.match(mapping, /enter_worktree/);
+  assert.match(mapping, /\.agents\/worktrees\//);
+});
+
+test('bundled scripts run by absolute path from the working tree', () => {
+  // Since superpowers 7.0 the SDD helpers pick the repository from the current
+  // directory and exit 2 outside one, so running them from the skill's folder fails.
+  assert.doesNotMatch(mapping, /Run scripts from where they are installed/);
+  assert.match(mapping, /absolute path[\s\S]{0,120}working tree/i);
+});
+
+test('no advice about the task-done bug that superpowers 7.0 fixed', () => {
+  // task-done now records "exit 0 (no output)" for a silent test command.
+  assert.doesNotMatch(mapping, /`task-done` exits 1/);
 });
