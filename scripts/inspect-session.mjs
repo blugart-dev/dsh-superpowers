@@ -62,7 +62,7 @@ for (const load of summary.skillLoads) {
   console.log(`  ${clock(load.time)}  ${load.name}${load.ok === false ? '  (FAILED)' : ''}`);
 }
 const denied = summary.writes.filter((w) => w.denied);
-console.log(`Writes     ${summary.writes.length} write/edit calls${denied.length ? `, ${denied.length} denied by the gate` : ''}`);
+console.log(`Writes     ${summary.writes.length} file writes (write, edit, apply_patch)${denied.length ? `, ${denied.length} denied by the gate` : ''}`);
 if (summary.firstWriteTime !== undefined) {
   const order = summary.firstSkillLoadTime !== undefined && summary.firstSkillLoadTime < summary.firstWriteTime
     ? 'after the first skill load' : 'BEFORE any skill was loaded';

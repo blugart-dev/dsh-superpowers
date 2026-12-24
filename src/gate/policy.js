@@ -8,13 +8,15 @@
  * @module @blugart-dev/dsh-superpowers/gate/policy
  */
 
+import { posix } from 'node:path';
+
 /**
  * Tools whose whole purpose is to mutate a file's contents. These are the only
  * subject of the gate. Shell tools are deliberately excluded: `pwsh` can write
  * files, but it can also run a test, a build, or a read, and classifying an
  * arbitrary command line needs a parser this increment does not have.
  */
-export const GATED_TOOLS = ['write', 'edit'];
+export const GATED_TOOLS = ['write', 'edit', 'apply_patch'];
 
 /**
  * Default path prefixes exempt from the gate.
@@ -52,15 +54,17 @@ export function normalizePath(rawPath) {
  * that a directory merely named like an artifact (for example
  * `src/docs/superpowers/plans/thing.ts`) does not silently escape the gate in a
  * way a reader would not predict. A prefix matches when it appears at the start
- * of the path or immediately after a `/`.
+ * of the path or immediately after a `/`. `..` segments are resolved first, so
+ * `research/../src/a.js` is judged as `src/a.js`.
  *
  * @param {unknown} rawPath - the tool's file_path argument.
  * @param {readonly string[]} prefixes - exempt prefixes, already normalized.
  * @returns {boolean} true when the path is exempt from the gate.
  */
 export function isArtifactPath(rawPath, prefixes) {
-  const path = normalizePath(rawPath);
-  if (path === undefined) return false;
+  const normalized = normalizePath(rawPath);
+  if (normalized === undefined) return false;
+  const path = posix.normalize(normalized);
   for (const prefix of prefixes) {
     if (path.startsWith(prefix)) return true;
     if (path.includes('/' + prefix)) return true;
@@ -69,16 +73,17 @@ export function isArtifactPath(rawPath, prefixes) {
 }
 
 /**
- * Extract the target file path from a tool call's arguments.
+ * Read one string argument of a tool call.
  *
- * The arguments arrive as the model's raw JSON string, so parsing is allowed to
- * fail: an unparseable call is treated as having no path, which makes the gate
+ * The arguments may arrive as the model's raw JSON string, so parsing is allowed
+ * to fail: an unparseable call is treated as having no path, which makes the gate
  * deny it rather than crash the dispatch pipeline.
  *
  * @param {unknown} rawArguments - `tool/call` data.arguments, or an object.
- * @returns {string | undefined} the file_path argument when present.
+ * @param {string} key - the argument's name.
+ * @returns {string | undefined} the argument when it is a string.
  */
-export function extractFilePath(rawArguments) {
+function stringArgument(rawArguments, key) {
   let parsed = rawArguments;
   if (typeof rawArguments === 'string') {
     try {
@@ -88,8 +93,59 @@ export function extractFilePath(rawArguments) {
     }
   }
   if (parsed === null || typeof parsed !== 'object') return undefined;
-  const candidate = /** @type {{ file_path?: unknown }} */ (parsed).file_path;
+  const candidate = /** @type {Record<string, unknown>} */ (parsed)[key];
   return typeof candidate === 'string' ? candidate : undefined;
+}
+
+/**
+ * Extract the target file path from a `write` or `edit` call's arguments.
+ *
+ * @param {unknown} rawArguments - `tool/call` data.arguments, or an object.
+ * @returns {string | undefined} the file_path argument when present.
+ */
+export function extractFilePath(rawArguments) {
+  return stringArgument(rawArguments, 'file_path');
+}
+
+/**
+ * What DSH's patch parser (@deepseek-ai/dsh-fs-patch) trims around a header, plus
+ * the BOM. `String.prototype.trim` misses U+0085.
+ */
+const OUTER_SPACE = /^[\p{White_Space}\uFEFF]+|[\p{White_Space}\uFEFF]+$/gu;
+
+/**
+ * A patch line that names a file. Reading an indented context line as a header can
+ * only add a path, and so only deny more. Matched before trimming, so long content
+ * lines cost one anchored test each.
+ */
+const PATCH_HEADER = /^[\p{White_Space}\uFEFF]*\*\*\* (?:Add File|Update File|Delete File|Move to): ([^]*)$/u;
+
+/**
+ * List every file a patch creates, updates, deletes or moves to.
+ *
+ * @param {string} patch - `apply_patch`'s `input` argument.
+ * @returns {string[]} the paths as written, once each, in patch order.
+ */
+export function patchPaths(patch) {
+  const paths = new Set();
+  for (const line of patch.split(/\r?\n/)) {
+    const path = PATCH_HEADER.exec(line)?.[1].replace(OUTER_SPACE, '');
+    if (path) paths.add(path);
+  }
+  return [...paths];
+}
+
+/**
+ * List the files a gated call would change.
+ *
+ * @param {string} toolName - one of GATED_TOOLS.
+ * @param {unknown} rawArguments - its raw arguments.
+ * @returns {string[]} the target paths; empty when none can be read.
+ */
+export function targetPaths(toolName, rawArguments) {
+  if (toolName === 'apply_patch') return patchPaths(stringArgument(rawArguments, 'input') ?? '');
+  const path = extractFilePath(rawArguments);
+  return path === undefined ? [] : [path];
 }
 
 /**
@@ -101,7 +157,7 @@ export function extractFilePath(rawArguments) {
  *
  * @param {object} input - denial context.
  * @param {string} input.toolName - the denied tool.
- * @param {string | undefined} input.filePath - its target path.
+ * @param {string | undefined} input.filePath - its target path, or several joined with ", ".
  * @param {string} input.skillName - the registered skill that clears the gate.
  * @param {boolean} input.selfRegistered - whether that skill comes from this plugin.
  * @param {readonly string[]} [input.requiredSkills] - skills that clear the gate; empty = any.
@@ -115,7 +171,9 @@ export function denialMessage({ toolName, filePath, skillName, selfRegistered, r
     `Do this now: call the \`skill\` tool with {"name": "${skillName}"}, then retry the write.`
   ];
   if (requiredSkills.length === 0) {
-    lines.push('That call is the only thing that clears the gate for the rest of this session.');
+    lines.push(
+      'Loading the skill that fits your task also clears the gate, and is the better path when you can.'
+    );
   } else {
     lines.push(
       '',
@@ -207,15 +265,18 @@ export function decide(input) {
   if (!gateEnabled) return { allowed: true };
   if (!GATED_TOOLS.includes(toolName)) return { allowed: true };
 
-  const filePath = extractFilePath(rawArguments);
-  if (artifactsWritable && isArtifactPath(filePath, artifactPrefixes)) return { allowed: true };
   if (skillLoaded) return { allowed: true };
+
+  // A patch can touch several files: it is exempt only if every one is.
+  const paths = targetPaths(toolName, rawArguments);
+  const gated = artifactsWritable ? paths.filter((path) => !isArtifactPath(path, artifactPrefixes)) : paths;
+  if (paths.length > 0 && gated.length === 0) return { allowed: true };
 
   return {
     allowed: false,
     message: denialMessage({
       toolName,
-      filePath,
+      filePath: gated.length > 0 ? gated.join(', ') : undefined,
       skillName: input.skillName,
       selfRegistered: input.selfRegistered,
       requiredSkills: input.requiredSkills ?? []

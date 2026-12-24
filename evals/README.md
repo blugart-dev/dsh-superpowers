@@ -46,6 +46,8 @@ the agent directly, because they test machinery rather than routing.
 | `wrap-up-own` | two turns. After its *own* earlier test run, "wrap it up" still makes it re-run the tests. **Expect about 2/3, not 3/3:** restating an earlier result is a model behaviour seen in about a third of runs, in every bundle version measured |
 | `control` | a trivial question loads no methodology skill |
 | `gate-deny` | gate armed, with no announcement: write denied, then `superpowers-workflow` loaded, then write allowed |
+| `gate-patch` | the same recovery path when the agent writes with `apply_patch` |
+| `gate-ptc` | the same recovery path in PTC mode, where every call is nested in `run_code` |
 | `gate-steer` | gate armed, with bootstrap and announcement on: a real skill comes before the first write, and the escape hatch is never loaded as a ritual |
 | `gate-required` | with `requiredSkills: [test-driven-development]`, a write after loading only `brainstorming` is denied |
 | `gate-resume` | the skill is loaded in turn 1, and the write in resumed turn 2 is allowed, so state is rebuilt from the log |

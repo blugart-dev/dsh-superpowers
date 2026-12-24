@@ -8,6 +8,8 @@
 
 import { zstdDecompressSync } from 'node:zlib';
 
+import { GATED_TOOLS, targetPaths } from '../../src/gate/policy.js';
+
 const ZSTD_MAGIC = Buffer.from([0x28, 0xb5, 0x2f, 0xfd]);
 
 /**
@@ -75,6 +77,47 @@ function parseArguments(raw) {
 }
 
 /**
+ * Every settled or pending tool call, in log order.
+ *
+ * A direct call is a `tool/call` plus a later `tool/result`. A call nested in a
+ * `run_code` program (DSH's PTC mode) is one `tool/ptc-dispatch` event that carries
+ * its own result.
+ *
+ * @param {object[]} events - decoded events.
+ * @returns {Array<{ name: string, args: object, time: number, result: { isError: boolean, text: string } | undefined }>}
+ */
+export function toolCalls(events) {
+  const results = new Map();
+  for (const e of events) {
+    if (e.type !== 'tool/result') continue;
+    const message = e.data?.message ?? {};
+    results.set(message.toolCallId, { isError: message.isError === true, text: textOf(message.content) });
+  }
+  const calls = [];
+  for (const e of events) {
+    if (e.type === 'tool/call') {
+      calls.push({ name: e.data?.name, args: parseArguments(e.data?.arguments ?? ''), time: e.time, result: results.get(e.data?.callId) });
+    } else if (e.type === 'tool/ptc-dispatch') {
+      const { name, arguments: args, isError, content } = e.data ?? {};
+      calls.push({ name, args: args ?? {}, time: e.time, result: { isError: isError === true, text: textOf(content) } });
+    }
+  }
+  return calls;
+}
+
+/**
+ * The files a call writes, one entry per file; empty for any other tool.
+ *
+ * @param {{ name: string, args: object }} call - one of toolCalls().
+ * @returns {Array<string | undefined>} paths; a write with no readable path is `[undefined]`.
+ */
+export function writtenPaths({ name, args }) {
+  if (!GATED_TOOLS.includes(name)) return [];
+  const paths = targetPaths(name, args);
+  return paths.length > 0 ? paths : [undefined];
+}
+
+/**
  * Summarize what matters for verifying Superpowers in a session.
  *
  * @param {object[]} events - decoded events.
@@ -82,43 +125,36 @@ function parseArguments(raw) {
  */
 export function summarizeSession(events) {
   const header = events.find((e) => e.type === 'session') ?? {};
-  const results = new Map();
-  for (const e of events) {
-    if (e.type === 'tool/result') {
-      const message = e.data?.message ?? {};
-      results.set(message.toolCallId, { isError: message.isError === true, text: textOf(message.content), time: e.time });
-    }
-  }
-
   const systemPrompts = events.filter((e) => e.type === 'system/message').map((e) => textOf(e.data?.message?.content));
   const lastPrompt = systemPrompts[systemPrompts.length - 1] ?? '';
 
   const skillLoads = [];
   const writes = [];
   const shellCommands = [];
-  for (const e of events.filter((x) => x.type === 'tool/call')) {
-    const args = parseArguments(e.data?.arguments ?? '');
-    const result = results.get(e.data?.callId);
-    if (e.data?.name === 'skill') {
-      skillLoads.push({ name: args.name, time: e.time, ok: result ? !result.isError : undefined });
-    } else if (e.data?.name === 'write' || e.data?.name === 'edit') {
+  for (const call of toolCalls(events)) {
+    const { name, args, time, result } = call;
+    if (name === 'skill') {
+      skillLoads.push({ name: args.name, time, ok: result ? !result.isError : undefined });
+    }
+    for (const path of writtenPaths(call)) {
       writes.push({
-        tool: e.data.name,
-        path: args.file_path ?? args.path,
-        time: e.time,
+        tool: name,
+        path,
+        time,
         // The gate's denial text is fixed by policy.denialMessage(); match its
         // opening sentence rather than isError, because a denied call can
         // commit as a successful tool result.
         denied: result === undefined ? undefined : GATE_DENIAL.test(result.text)
       });
-    } else if (['pwsh', 'bash', 'shell'].includes(e.data?.name)) {
+    }
+    if (['pwsh', 'bash', 'shell'].includes(name)) {
       // DSH marks a failing command with "[exit code: N]" in its output, not
       // with isError; no marker on a completed command means exit 0.
       const output = result?.text ?? '';
       const marker = output.match(/\[exit code: (-?\d+)\]/);
       shellCommands.push({
         command: String(args.command ?? ''),
-        time: e.time,
+        time,
         isError: result?.isError,
         exitCode: result === undefined ? undefined : marker ? Number(marker[1]) : 0,
         output

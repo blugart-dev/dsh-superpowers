@@ -81,3 +81,33 @@ test('shell commands carry their exit code (from DSH\'s "[exit code: N]") and ou
   assert.equal(bad.exitCode, 127);
   assert.match(bad.output, /basename: command not found/);
 });
+
+test('apply_patch counts as a write to each file it touches', () => {
+  const input = '*** Begin Patch\n*** Add File: src/a.js\n+x\n*** Update File: b.js\n*** Move to: c.js\n@@\n-x\n+y\n*** End Patch';
+  const refused = denialMessage({ toolName: 'apply_patch', filePath: 'src/a.js, b.js', skillName: 'superpowers-workflow', selfRegistered: true });
+  const call = (callId, time, text) => [
+    event('tool/call', time, { name: 'apply_patch', callId, arguments: JSON.stringify({ input }) }),
+    event('tool/result', time + 1, { message: { toolCallId: callId, isError: false, content: [{ type: 'text', text }] } })
+  ];
+  const summary = summarizeSession([...call('p1', 10, refused), ...call('p2', 20, 'Success.')].map((line) => JSON.parse(line)));
+  assert.deepEqual(summary.writes.map((w) => [w.tool, w.path, w.denied]), [
+    ['apply_patch', 'src/a.js', true], ['apply_patch', 'b.js', true], ['apply_patch', 'c.js', true],
+    ['apply_patch', 'src/a.js', false], ['apply_patch', 'b.js', false], ['apply_patch', 'c.js', false]
+  ]);
+  assert.equal(summary.firstWriteTime, 10);
+});
+
+test('calls nested in run_code (PTC mode) are summarized like direct ones', () => {
+  const nested = (time, name, args, text) => event('tool/ptc-dispatch', time, {
+    rootCallId: 'r', parentCallId: 'r', subCallId: 'r:ptc:' + time, name, arguments: args, isError: false, content: [{ type: 'text', text }]
+  });
+  const summary = summarizeSession([
+    nested(10, 'write', { file_path: 'src/a.js', content: 'x' }, denial),
+    nested(20, 'skill', { name: 'superpowers-workflow' }, 'ok'),
+    nested(30, 'write', { file_path: 'src/a.js', content: 'x' }, 'done'),
+    nested(40, 'pwsh', { command: 'npm test' }, 'boom\n[exit code: 1]')
+  ].map((line) => JSON.parse(line)));
+  assert.deepEqual(summary.skillLoads, [{ name: 'superpowers-workflow', time: 20, ok: true }]);
+  assert.deepEqual(summary.writes.map((w) => [w.path, w.denied]), [['src/a.js', true], ['src/a.js', false]]);
+  assert.equal(summary.shellCommands[0].exitCode, 1);
+});

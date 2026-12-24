@@ -29,15 +29,15 @@ export const ESCAPE_SKILL_DESCRIPTION =
 export const ESCAPE_SKILL_CONTENT = `# Superpowers workflow gate
 
 You loaded this skill, so the write gate is now clear for the rest of this
-session. Nothing else is required to unblock a \`write\` or \`edit\`.
+session. Nothing else is required to unblock \`write\`, \`edit\` or \`apply_patch\`.
 
 ## Why you were blocked
 
-This session runs a Harness plugin that refuses \`write\` and \`edit\` calls to
-workspace source files until the session has loaded a skill. The reason is
-measured, not theoretical: skills route reliably, but the Superpowers bootstrap
-is plain text in \`AGENTS.md\`, and text is something an agent weighs rather than
-something that binds it. The gate makes the first step of the methodology
+This session runs a Harness plugin that refuses \`write\`, \`edit\` and
+\`apply_patch\` calls to workspace source files until the session has loaded a
+skill. The reason is measured, not theoretical: skills route reliably, but the
+Superpowers bootstrap is prompt text, and text is something an agent weighs
+rather than something that binds it. The gate makes the first step of the methodology
 mechanical instead of advisory.
 
 ## The three Iron Laws
@@ -72,8 +72,8 @@ Load the applicable one with the \`skill\` tool before writing code.
 
 ## What this gate does NOT cover
 
-- **It gates \`write\` and \`edit\`, not shells.** A file written through \`pwsh\`
-  is not intercepted. This is a deliberate limit, not an oversight: classifying
+- **It gates \`write\`, \`edit\` and \`apply_patch\`, not shells.** A file written
+  through \`pwsh\` is not intercepted. This is a deliberate limit, not an oversight: classifying
   an arbitrary command line needs a parser this increment does not have.
 - **It does not check that you followed the skill.** It checks that you loaded
   one. Loading a skill is necessary, not sufficient.

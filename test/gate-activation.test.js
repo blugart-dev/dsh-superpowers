@@ -108,7 +108,7 @@ test('an armed gate publishes its durable prompt section', async () => {
   // Assert the real announcement wording, not the denial message's. They are
   // deliberately different documents: `promptText` warns before a write is
   // attempted, `denialMessage` recovers after one is refused.
-  assert.match(calls.sections[0].text, /`write` and `edit` calls to workspace source files are denied/);
+  assert.match(calls.sections[0].text, /`write`, `edit` and `apply_patch` calls to\s+workspace source files are denied/);
   // Observed live (eval harness, gate scenario, 1 run in 3): when the
   // announcement named the recovery skill, the agent loaded it pre-emptively as
   // a ritual instead of the methodology skill for its task. The announcement now
@@ -186,6 +186,13 @@ test('the escape skill is described as recovery-only in the catalog', async () =
   assert.match(ESCAPE_SKILL_DESCRIPTION, /^Only after/);
   assert.match(ESCAPE_SKILL_DESCRIPTION, /denied/);
   assert.doesNotMatch(ESCAPE_SKILL_DESCRIPTION, /^Load this to clear/);
+});
+
+test('the escape skill describes the gate as it is', async () => {
+  const { ESCAPE_SKILL_CONTENT } = await import('../src/gate/escape-skill.js');
+  assert.match(ESCAPE_SKILL_CONTENT, /`apply_patch`/);
+  // The bootstrap is a system-prompt section, not an AGENTS.md file.
+  assert.doesNotMatch(ESCAPE_SKILL_CONTENT, /AGENTS\.md/);
 });
 
 // Regression: the first build appended to gate-diag.log beside the module on

@@ -17,6 +17,7 @@ import {
   extractFilePath,
   isArtifactPath,
   normalizePath,
+  patchPaths,
   resolveArming
 } from '../src/gate/policy.js';
 
@@ -85,8 +86,8 @@ test('non-gated tools are always allowed', () => {
   }
 });
 
-test('gated tools are exactly write and edit', () => {
-  assert.deepEqual([...GATED_TOOLS], ['write', 'edit']);
+test('gated tools are exactly write, edit and apply_patch', () => {
+  assert.deepEqual([...GATED_TOOLS], ['write', 'edit', 'apply_patch']);
 });
 
 test('the gate flag turns the gate off completely', () => {
@@ -181,6 +182,64 @@ test('turning artifactsWritable off gates even the plan directories', () => {
 });
 
 // ---------------------------------------------------------------------------
+// apply_patch: one call, one `input` string, any number of files. DSH 0.3 enables
+// it beside `edit`; before it was gated, an armed gate let it write source files
+// with no skill loaded (observed live on 0.3.0-rc.5).
+// ---------------------------------------------------------------------------
+
+const patch = (...lines) => ({ input: ['*** Begin Patch', ...lines, '*** End Patch'].join('\n') });
+const decidePatch = (rawArguments, extra = {}) => decide({ ...BASE, ...extra, toolName: 'apply_patch', rawArguments });
+
+test('apply_patch on a source file is denied until a skill is loaded', () => {
+  const args = patch('*** Add File: src/a.js', '+x');
+  const verdict = decidePatch(args);
+  assert.equal(verdict.allowed, false);
+  assert.match(verdict.message, /"apply_patch" on src\/a\.js is blocked/);
+  assert.equal(decidePatch(JSON.stringify(args)).allowed, false, 'raw JSON arguments too');
+  assert.equal(decidePatch(args, { skillLoaded: true }).allowed, true);
+});
+
+test('apply_patch is exempt only when EVERY file it touches is an artifact', () => {
+  const plan = ['*** Add File: docs/superpowers/plans/p.md', '+# Plan'];
+  assert.equal(decidePatch(patch(...plan)).allowed, true);
+  assert.equal(decidePatch(patch(...plan, '*** Delete File: notes/old.md')).allowed, true);
+  assert.equal(decidePatch(patch(...plan), { artifactsWritable: false }).allowed, false);
+  for (const source of [
+    ['*** Add File: src/a.js', '+x'],
+    ['*** Update File: src/a.js', '@@', '-x', '+y'],
+    ['*** Delete File: src/a.js'],
+    ['*** Update File: notes/a.md', '*** Move to: src/a.js', '@@', '-x', '+y']
+  ]) {
+    const verdict = decidePatch(patch(...plan, ...source));
+    assert.equal(verdict.allowed, false, source[0]);
+    assert.match(verdict.message, /src\/a\.js/, 'the denial names the source file');
+  }
+});
+
+test('patch headers are read as leniently as DSH reads them', () => {
+  // dsh-fs-patch trims Unicode White_Space around headers and splits on CRLF or LF.
+  // A header it accepts and the gate misses would be an unseen write.
+  const text = '*** Begin Patch\r\n*** Add File: notes/a.md\r\n+x\r\n\u0085 *** Add File: src/a.js \u0085\r\n+y\r\n*** End Patch';
+  assert.deepEqual(patchPaths(text), ['notes/a.md', 'src/a.js']);
+  // Added content that merely looks like a header is content.
+  assert.deepEqual(patchPaths(patch('*** Add File: notes/a.md', '+*** Add File: src/a.js').input), ['notes/a.md']);
+});
+
+test('apply_patch with no readable target fails CLOSED', () => {
+  for (const args of [undefined, 'not json', {}, { input: 42 }, { input: '' }, patch()]) {
+    assert.equal(decidePatch(args).allowed, false, JSON.stringify(args));
+  }
+});
+
+test('a path that climbs out of an artifact directory is not an artifact', () => {
+  for (const path of ['research/../src/a.js', 'docs\\superpowers\\plans\\..\\..\\..\\src\\a.js', 'C:/p/notes/../src/a.js']) {
+    assert.equal(isArtifactPath(path, DEFAULT_ARTIFACT_PREFIXES), false, path);
+  }
+  assert.equal(isArtifactPath('./research/a.md', DEFAULT_ARTIFACT_PREFIXES), true);
+  assert.equal(isArtifactPath('src/../research/a.md', DEFAULT_ARTIFACT_PREFIXES), true);
+});
+
+// ---------------------------------------------------------------------------
 // The denial message is the anti-soft-lock artifact.
 // ---------------------------------------------------------------------------
 
@@ -199,6 +258,14 @@ test('the denial message names the exact skill and the exact call', () => {
   assert.match(message, /retry/);
   // And it must name a human escape.
   assert.match(message, /gate: false/);
+});
+
+test('the denial message does not claim the escape hatch is the only way out', () => {
+  // With no requiredSkills, any loaded skill clears the gate. Saying otherwise
+  // steers a blocked agent away from the skill its task needs.
+  const message = denialMessage({ toolName: 'write', filePath: 'src/a.js', skillName: 'superpowers-workflow', selfRegistered: true });
+  assert.doesNotMatch(message, /only thing that clears/);
+  assert.match(message, /skill that fits\s+your\s+task also clears the gate/);
 });
 
 test('the denial message does not claim plugin provenance when there is none', () => {
@@ -363,6 +430,26 @@ test('malformed skill calls and results never throw', () => {
   ];
   const state = foldEvents(initSkillLoadState(), junk);
   assert.equal(state.skillsLoaded, false);
+});
+
+// In DSH's PTC mode the model sees only `run_code`, and a nested call is logged as
+// one `tool/ptc-dispatch` event, never as tool/call + tool/result. The guard still
+// runs on it. Before the fold read that event, an armed gate denied every write and
+// no skill load could clear it (observed live on 0.3.0-rc.5: escape skill loaded
+// twice, still denied).
+test('a skill loaded inside a run_code program clears the gate', () => {
+  const dispatch = (name, isError) => ({
+    type: 'tool/ptc-dispatch',
+    data: { rootCallId: 'r', parentCallId: 'r', subCallId: 'r:ptc:1', name, arguments: { name: 'superpowers-workflow' }, isError, content: [] }
+  });
+  const state = foldEvents(initSkillLoadState(), [dispatch('skill', false)]);
+  assert.equal(isSkillLoaded(state), true);
+  assert.deepEqual(state.loadedSkills, ['superpowers-workflow']);
+
+  assert.equal(isSkillLoaded(foldEvents(initSkillLoadState(), [dispatch('skill', true)])), false, 'a failed load');
+  assert.equal(isSkillLoaded(foldEvents(initSkillLoadState(), [dispatch('read', false)])), false, 'another tool');
+  const started = { ...dispatch('skill', false), type: 'tool/ptc-dispatch-start' };
+  assert.equal(isSkillLoaded(foldEvents(initSkillLoadState(), [started])), false, 'a start is not a load');
 });
 
 test('skillNameArgument reads only a non-empty string name', () => {

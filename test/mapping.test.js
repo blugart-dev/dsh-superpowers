@@ -9,6 +9,10 @@ import { test } from 'node:test';
 
 const mapping = readFileSync(new URL('../skills/using-superpowers/references/dsh-tools.md', import.meta.url), 'utf8');
 
+test('editing files names apply_patch, which DSH 0.3 offers beside edit', () => {
+  assert.match(mapping, /^\| Read \/ create \/ edit a file \|[^\n]*`apply_patch`/m);
+});
+
 test('Windows bash is Git for Windows\' bin\\bash.exe wrapper, not the bare usr\\bin\\bash.exe', () => {
   // usr\bin\bash.exe started from pwsh has no /usr/bin on PATH, so the SDD
   // scripts die with "basename: command not found" (exit 127). The bin\ wrapper

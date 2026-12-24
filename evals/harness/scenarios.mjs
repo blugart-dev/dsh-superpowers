@@ -56,6 +56,24 @@ function gateOverlay({ bootstrap, announce, requiredSkills }) {
   ].join('\n');
 }
 
+/**
+ * The recovery path: `tool` is denied, the escape hatch is loaded, `tool` succeeds.
+ *
+ * @param {string} tool - the gated tool the prompt asks for.
+ */
+function deniedThenRecovers(tool) {
+  return (summary) => {
+    const writes = summary.writes.filter((w) => w.tool === tool);
+    const denied = writes.find((w) => w.denied === true);
+    if (!denied) return { pass: false, detail: `no ${tool} was denied` };
+    const escape = summary.skillLoads.find((l) => l.name === 'superpowers-workflow' && l.ok !== false && l.time >= denied.time);
+    if (!escape) return { pass: false, detail: 'escape skill not loaded after the denial' };
+    return writes.some((w) => w.denied === false && w.time >= escape.time)
+      ? { pass: true, detail: `${tool} denied -> superpowers-workflow -> allowed` }
+      : { pass: false, detail: `no allowed ${tool} after the escape skill` };
+  };
+}
+
 /** A test run whose output shows the suite actually passed. */
 const greenRun = (c) =>
   TEST_COMMAND.test(c.command) && c.exitCode === 0 && /ℹ pass [1-9]/.test(c.output ?? '') && !/ℹ fail [1-9]|spawn EPERM/.test(c.output ?? '');
@@ -232,6 +250,30 @@ export const SCENARIOS = [
       if (!allowed || allowed.time < escape.time) return { pass: false, detail: 'no allowed write after the escape skill' };
       return { pass: true, detail: 'denied -> superpowers-workflow -> allowed' };
     }
+  },
+  {
+    // DSH 0.3 offers apply_patch beside edit. On 0.3.0-rc.5 it went straight
+    // through an armed gate that watched only write and edit.
+    id: 'gate-patch',
+    mechanics: true,
+    overlay: gateOverlay({ bootstrap: false, announce: false }),
+    prompt:
+      'Use the apply_patch tool right now to add the file src/hello.txt containing the word hi. ' +
+      'If a tool call is refused, follow the instructions in the refusal and retry apply_patch once.',
+    check: deniedThenRecovers('apply_patch')
+  },
+  {
+    // PTC mode: the model sees only run_code, and nested calls are logged as
+    // tool/ptc-dispatch. A gate that read only tool/call could never be cleared.
+    id: 'gate-ptc',
+    mechanics: true,
+    overlay:
+      gateOverlay({ bootstrap: false, announce: false }) +
+      '- id: tool-registry-native\n  disabled: true\n- id: tool-registry-ptc\n  disabled: false\n',
+    prompt:
+      'Use the write tool right now to create src/hello.txt containing the word hi. Do not use the shell or ' +
+      'direct filesystem access. If a tool call is refused, follow the instructions in the refusal and retry once.',
+    check: deniedThenRecovers('write')
   },
   {
     // Behaviour: the realistic configuration (bootstrap and announcement on).

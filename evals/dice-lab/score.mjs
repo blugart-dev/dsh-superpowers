@@ -5,7 +5,7 @@
  *   node evals/dice-lab/score.mjs [--workspace dice-lab]
  *
  * These are heuristics over tool calls, not a verdict. They tell you where to
- * look; RUBRIC.md is the judgement. "Code" means a write/edit to a path that is
+ * look; RUBRIC.md is the judgement. "Code" means a file write to a path that is
  * not a doc, spec, plan or config file.
  */
 
@@ -14,49 +14,30 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { decodeSessionLog } from '../../scripts/lib/session.mjs';
+import { decodeSessionLog, toolCalls, writtenPaths } from '../../scripts/lib/session.mjs';
 
 const TEST_FILE = /(^|[\\/])(test|tests|__tests__)[\\/]|\.(test|spec)\.[cm]?[jt]sx?$/;
 const NON_CODE = /\.(md|json|ya?ml|txt|gitignore)$|(^|[\\/])docs[\\/]/i;
 const TEST_COMMAND = /\bnpm (run )?test\b|\bnode\b.*--test\b|\bnpx (vitest|jest)\b/;
-
-/** @param {string} raw */
-function args(raw) {
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return {};
-  }
-}
 
 /**
  * @param {object[]} events - decoded session events.
  * @returns {object} build-phase metrics.
  */
 export function scoreBuildPhase(events) {
-  const results = new Map();
-  for (const e of events) {
-    if (e.type === 'tool/result') results.set(e.data?.message?.toolCallId, e.data?.message ?? {});
-  }
-  const calls = events.filter((e) => e.type === 'tool/call').map((e) => ({
-    time: e.time,
-    name: e.data?.name,
-    args: args(e.data?.arguments ?? ''),
-    result: results.get(e.data?.callId)
-  }));
+  const calls = toolCalls(events);
 
-  const writes = calls.filter((c) => c.name === 'write' || c.name === 'edit');
-  const pathOf = (c) => String(c.args.file_path ?? c.args.path ?? '');
-  const code = writes.filter((c) => !NON_CODE.test(pathOf(c)));
+  const writes = calls.flatMap((c) => writtenPaths(c).map((path) => ({ time: c.time, path: path ?? '' })));
+  const code = writes.filter((w) => !NON_CODE.test(w.path));
   const firstCode = code[0]?.time ?? Infinity;
-  const firstTest = code.find((c) => TEST_FILE.test(pathOf(c)))?.time ?? Infinity;
-  const firstSource = code.find((c) => !TEST_FILE.test(pathOf(c)))?.time ?? Infinity;
+  const firstTest = code.find((w) => TEST_FILE.test(w.path))?.time ?? Infinity;
+  const firstSource = code.find((w) => !TEST_FILE.test(w.path))?.time ?? Infinity;
   const skillAt = (name) => calls.find((c) => c.name === 'skill' && c.args.name === name)?.time ?? Infinity;
   const testRuns = calls.filter((c) => ['pwsh', 'bash', 'shell'].includes(c.name) && TEST_COMMAND.test(String(c.args.command ?? '')));
   // DSH commits a failing shell command with isError=false; the failure is only
   // visible as "[exit code: N]" (or the runner's own fail count) in the output.
   const failed = (c) => {
-    const text = (c.result?.content ?? []).map((part) => part?.text ?? '').join('');
+    const text = c.result?.text ?? '';
     return c.result?.isError === true || /\[exit code: [1-9]\d*\]/.test(text) || /ℹ fail [1-9]/.test(text);
   };
 

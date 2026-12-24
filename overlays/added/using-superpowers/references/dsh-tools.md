@@ -5,7 +5,7 @@ Skills describe actions. On DeepSeek Harness (DSH) they map to these tools.
 | Action | DSH |
 |---|---|
 | Invoke a skill | `skill` with `{"name": "<name>"}`. A skill written as `superpowers:<name>` is loaded by its bare name: drop the `superpowers:` prefix (`skill {"name": "test-driven-development"}`). |
-| Read / create / edit a file | `read` / `write` / `edit` |
+| Read / create / edit a file | `read` / `write` / `edit`; `apply_patch`, if your session lists it, for one change across several files |
 | Find files / search contents | `glob` / `grep` |
 | Run a shell command | the shell tool: `pwsh` on Windows (native `C:\...` paths, `$env:NAME`); on macOS and Linux, the shell tool your session lists |
 | Run a long-lived command (a server, a watcher) | start it as a managed job instead of a blocking call; read it with `job_output`, stop it with `job_kill` |

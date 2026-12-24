@@ -3,7 +3,7 @@
 This project follows [Semantic Versioning](https://semver.org/). The upstream
 Superpowers version each release vendors is listed under it.
 
-## 1.1.0 — 2026-12-16
+## 1.1.0 — 2026-12-24
 
 Upstream: obra/superpowers v7.1.0 (`522986da`), up from v6.4.2.
 
@@ -21,9 +21,31 @@ notes for the rest)
 `skills/` now holds 81 upstream files. 80 are byte-identical, and the one
 exception is still the pointer line in `using-superpowers`.
 
-**Changed in `dsh-tools.md`** (checked against DSH's tool source at
-0.3.0-rc.3, pinned by `test/mapping.test.js`)
+**Fixed in the optional gate** (off by default; the first two were reproduced in
+live DSH 0.3.0-rc.5 sessions before the fix)
 
+- **`apply_patch` is gated.** DSH 0.3 enables this tool by default, and an armed
+  gate let it write source files with no skill loaded. A patch is exempt only if
+  every file it creates, updates, deletes or moves to is an artifact.
+- **The gate no longer locks a session in PTC mode.** There the model calls tools
+  from a `run_code` program, and DSH logs those calls as a different event. The
+  gate denied the write but never saw the skill load, so not even the escape hatch
+  cleared it.
+- **`..` in a path is resolved** before the artifact check, so
+  `research/../src/a.js` is not exempt.
+- **The denial message** no longer says that the escape hatch is the only thing
+  that clears the gate. Any skill does, unless `requiredSkills` narrows it.
+
+**Fixed in the tooling**
+
+- `inspect-session`, `eval:harness` and the dice-lab scorer count `apply_patch`
+  writes and calls nested in `run_code`. They reported such sessions as having no
+  writes, or no skills. New harness scenarios: `gate-patch` and `gate-ptc`.
+
+**Changed in `dsh-tools.md`** (checked against DSH's tool source at
+0.3.0-rc.5, pinned by `test/mapping.test.js`)
+
+- **`apply_patch`** is listed beside `write` and `edit`.
 - **Finished subagents can be resumed** with `send_message`. The old text said
   their id is rejected, which would have blocked the fix rounds that resume the
   implementer. A fresh dispatch is now the fallback.
@@ -41,25 +63,26 @@ exception is still the pointer line in `using-superpowers`.
 - **Scripts** run by absolute path from the working tree.
 - **Removed** the `task-done` silent-failure note, which upstream fixed in v7.0.0.
 
-**Known issue**
-
-- The optional gate (off by default) covers `write` and `edit` only. DSH 0.3
-  enables an `apply_patch` tool by default, and the gate does not see it.
-
 **Compatibility**
 
-- Peer ranges and `engines` are unchanged: `>=0.2.0-rc.2` accepts 0.3.0-rc.3, and
+- Peer ranges and `engines` are unchanged: `>=0.2.0-rc.2` accepts 0.3.0-rc.5, and
   the bundle installs and loads there.
 
-**Verified** (DSH 0.3.0-rc.3, Windows 11, headless)
+**Verified** (Windows 11, headless)
 
-- `npm run verify`: 147/147, including seven new mapping tests and one
-  tightened one, each seen failing first.
-- Live sessions, one run each: bootstrap present once; "Let's make a react todo
-  list" loads brainstorming and builds nothing; a finished subagent answers a
+- `npm run verify`: 160/160, each new or tightened test seen failing first.
+- `npm run compat` on DSH 0.3.0-rc.5.
+- Harness scenarios on DSH 0.3.0-rc.5, all passing:
+  - 3 runs each: `prefix`, `acceptance`, `route-bug`, `gate-deny`, `gate-patch`,
+    `gate-ptc`, `gate-required`, `gate-resume`, `gate-fork`, `gate-steer`;
+  - 1 run each: `bootstrap`, `control`, `subagent`, `route-build`,
+    `route-feature`, `route-plan`, `route-done`, `wrap-up`, `sandbox-runner`,
+    `bundled-script-sandbox`.
+- Live sessions on DSH 0.3.0-rc.3, one run each: a finished subagent answers a
   follow-up; the builder check runs in a fresh subagent; finishing a branch merges
   it and keeps a worktree that holds uncommitted plan work.
-- Not run for this release: DSH Desktop, `eval:harness`, the armed gate.
+- Not run for this release: DSH Desktop, and the harness scenarios not listed
+  above.
 
 ## 1.0.1 — 2026-10-02
 

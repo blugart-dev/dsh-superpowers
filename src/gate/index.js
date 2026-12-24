@@ -1,14 +1,14 @@
 /**
  * Superpowers workflow gate - a Host plugin for DeepSeek Harness.
  *
- * Enforces one rule: a session may not `write` or `edit` a workspace source file
- * until it has loaded a skill through the `skill` tool. Everything the workflow
- * needs to think with stays writable; only the code waits.
+ * Enforces one rule: a session may not change a workspace source file with
+ * `write`, `edit` or `apply_patch` until it has loaded a skill through the `skill`
+ * tool. Everything the workflow needs to think with stays writable; only the code
+ * waits.
  *
- * Measured motivation (research/superpowers-behavioural-test-results.md): the 15
- * vendored Superpowers skills route reliably and do not over-trigger, but the
- * bootstrap is plain text in `AGENTS.md`. Text is weighed, not obeyed. This
- * plugin replaces the advisory first step with a guard the harness enforces.
+ * Motivation: the vendored skills route reliably, but the bootstrap is prompt
+ * text, and text is weighed, not obeyed. This plugin replaces the advisory first
+ * step with a guard the harness enforces.
  *
  * Design commitments, each load-bearing:
  *
@@ -19,7 +19,7 @@
  *    actually resolves through `ctx.skills` (see `resolveArming`). A gate the
  *    session cannot clear is never installed.
  * 3. **State derives from the session log.** "Has this session loaded a skill?"
- *    is folded from committed `tool/call` and `tool/result` events, never from
+ *    is folded from committed tool-call events, never from
  *    prompt text and never from plugin memory alone. A fork or resume derives
  *    the answer by replaying its own log.
  * 4. **It is a gate, not a supervisor.** The guard is synchronous and can only
@@ -316,7 +316,7 @@ function promptText() {
     '## Superpowers workflow gate',
     '',
     'This session enforces the Superpowers workflow. Until you load a skill with the',
-    `\`skill\` tool, \`write\` and \`edit\` calls to workspace source files are denied.`,
+    '`skill` tool, `write`, `edit` and `apply_patch` calls to workspace source files are denied.',
     '',
     'Before writing code, load the skill that applies to your task. If a write is',
     'denied anyway, the denial message explains how to recover.',

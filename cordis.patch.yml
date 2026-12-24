@@ -5,7 +5,7 @@
 #
 #   dsh-superpowers-skills     serves the skills shipped in ./skills       (on)
 #   dsh-superpowers-bootstrap  injects using-superpowers at session start  (on)
-#   dsh-superpowers-gate       denies write/edit until a skill is loaded   (off)
+#   dsh-superpowers-gate       denies file writes until a skill is loaded  (off)
 #
 # Row names are paths relative to this file, so they keep resolving if the
 # package is renamed or installed from a different source.

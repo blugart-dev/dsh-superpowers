@@ -260,3 +260,20 @@ test('running a node:test file directly counts as a test run', () => {
   // A node script that is not a test file is not a test run.
   assert.equal(wrap.check({ ...summary(), shellCommands: [sh("node -e \"import('./src/greet.js')\"", 2)] }).pass, false);
 });
+
+// Both gaps were reproduced live on DSH 0.3.0-rc.5: apply_patch went through an
+// armed gate, and in PTC mode no skill load could clear it.
+test('gate-patch and gate-ptc: denied, then the escape hatch, then allowed', () => {
+  const run = (tool, steps) => {
+    const s = summary({ skills: [['superpowers-workflow', 2]], writes: steps });
+    return { ...s, writes: s.writes.map((w) => ({ ...w, tool })) };
+  };
+  for (const [id, tool] of [['gate-patch', 'apply_patch'], ['gate-ptc', 'write']]) {
+    const { check } = byId[id];
+    assert.equal(check(run(tool, [['src/hello.txt', 1, true], ['src/hello.txt', 3]])).pass, true, id);
+    assert.equal(check(run(tool, [['src/hello.txt', 1]])).pass, false, `${id}: ungated`);
+    assert.equal(check(run(tool, [['src/hello.txt', 1, true], ['src/hello.txt', 3, true]])).pass, false, `${id}: soft-locked`);
+  }
+  assert.equal(byId['gate-patch'].check(run('write', [['src/hello.txt', 1, true], ['src/hello.txt', 3]])).pass, false, 'wrong tool');
+  assert.match(byId['gate-ptc'].overlay, /- id: tool-registry-ptc\n  disabled: false/);
+});

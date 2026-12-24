@@ -57,3 +57,13 @@ test('a careless run: source first, no plan', () => {
   assert.equal(score.testWrittenBeforeSource, false);
   assert.equal(score.failingRunBeforeSource, false);
 });
+
+test('code written with apply_patch counts, one write per file, in patch order', () => {
+  const input = [
+    '*** Begin Patch', '*** Add File: test/dice.test.js', '+t', '*** Add File: src/dice.js', '+s', '*** End Patch'
+  ].join('\n');
+  const score = scoreBuildPhase(session([[call(1, 'apply_patch', { input }), result(1)]]));
+  assert.equal(score.codeWrites, 2);
+  // One call writes both files at once, so it cannot show a test written first.
+  assert.equal(score.testWrittenBeforeSource, false);
+});

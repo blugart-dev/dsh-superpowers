@@ -14,7 +14,7 @@ review), packaged as one DSH bundle.
 |---|---|
 | Upstream | `obra/superpowers` **v7.1.0**, commit `522986da` ([pin](upstream/pin.json)) |
 | Skills | all 15, with every upstream file under `skills/` (81), each verified by git blob hash. 80 are byte-identical to upstream |
-| Tested on | DeepSeek Harness `0.3.0-rc.3` (headless sessions), Windows 11. Releases 1.0.x were tested on Desktop `0.2.0-rc.2` |
+| Tested on | DeepSeek Harness `0.3.0-rc.5` (headless sessions), Windows 11. Releases 1.0.x were tested on Desktop `0.2.0-rc.2` |
 
 ## What you get
 
@@ -25,7 +25,7 @@ on or off on its own.
 |---|---|---|
 | `dsh-superpowers-skills` | on | Serves the skills to every session, in every workspace. |
 | `dsh-superpowers-bootstrap` | on | Puts upstream's session-start text, which wraps `using-superpowers`, in every session's system prompt, followed by the DSH tool mapping. It replaces upstream's `SessionStart` hook, which DSH does not have. |
-| `dsh-superpowers-gate` | **off** | Optional enforcement. It denies `write`/`edit` to source files until the session has loaded a skill. This row is **not** part of upstream. |
+| `dsh-superpowers-gate` | **off** | Optional enforcement. It denies `write`, `edit` and `apply_patch` to source files until the session has loaded a skill. This row is **not** part of upstream. |
 
 How it differs from upstream: hardly at all, on purpose. Upstream's
 [porting guide](https://github.com/obra/superpowers/blob/main/docs/porting-to-a-new-harness.md)
@@ -116,9 +116,11 @@ restate every field you need:
   skill. The announcement and the skill catalog deliberately don't, because when
   they did, agents loaded it as a ritual instead of a real skill.
 - **Arming.** The gate refuses to arm if its escape hatch does not resolve.
-- **Limits.** The gate covers the `write` and `edit` tools only. It cannot see
-  shell writes or DSH 0.3's `apply_patch` tool, and its behaviour in forked
-  subagents depends on what the fork inherits (see docs/VERIFYING.md).
+- **Limits.** The gate covers the `write`, `edit` and `apply_patch` tools. An
+  `apply_patch` call is exempt only if every file it touches is an artifact. The
+  gate cannot see files written by a shell command or by a `run_code` program's
+  own filesystem access, and its behaviour in forked subagents depends on what the
+  fork inherits (see docs/VERIFYING.md).
 
 Every row also accepts `diagnosticsLog: <absolute path>`. Each activation decision
 is then appended to that file, which is useful when a row seems inactive.
@@ -161,8 +163,8 @@ section is empty in delegated sessions (`delegationDepth > 0`). Set
 - **Wrap-up verification.** In about a third of wrap-up turns the model restates
   an earlier test result instead of re-running the tests, even though
   `verification-before-completion` forbids it (see [CHANGELOG.md](CHANGELOG.md)).
-- **The gate is opt-in** and cannot see writes made through the shell or through
-  `apply_patch`, which DSH 0.3 enables by default.
+- **The gate is opt-in** and cannot see writes made through the shell or directly
+  from a `run_code` program.
 
 ## Uninstall
 

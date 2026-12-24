@@ -25,14 +25,16 @@ See the CONTRIBUTING "End-to-end test" section for the procedure.
 | 1.1.0 on DSH `0.3.0-rc.3`: bootstrap once, skills served, "react todo list" → brainstorming, nothing built | `inspect-session` on one headless session each |
 | 1.1.0 on DSH `0.3.0-rc.3`: builder check runs in a fresh `subagent` | 1 session: prompt file read, subagent dispatched, its questions relayed |
 | 1.1.0 on DSH `0.3.0-rc.3`: worktree with uncommitted plan work is kept | 1 session: the mapping's PowerShell check listed the directory, and the worktree stayed |
+| 1.1.0 on DSH `0.3.0-rc.5`: bootstrap, `superpowers:` prefixes, routing, subagents without the bootstrap | harness scenarios, pass counts in the CHANGELOG |
+| 1.1.0 on DSH `0.3.0-rc.5`: armed gate denies `write` and `apply_patch`, and recovers, also in PTC mode, on resume and in a fork | harness `gate-*` scenarios, pass counts in the CHANGELOG |
 
 **Not yet verified:**
 
 - **Behaviour on macOS and Linux.** The `compat` workflow covers composition on
   Linux only.
 - **Starting the visual companion as a DSH job,** and its page in a browser.
-- **Release 1.1.0 in DSH Desktop,** its `eval:harness` scenarios, and the armed
-  gate on DSH 0.3.
+- **Release 1.1.0 in DSH Desktop.** The `gate-ptc` scenario turns on PTC mode in a
+  headless profile; Desktop's own `ptc` preset has not been run.
 
 A successful install proves nothing about what the model receives. Verify the
 outcome from DSH's own session log instead.

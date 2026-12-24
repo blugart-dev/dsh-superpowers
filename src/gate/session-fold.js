@@ -22,6 +22,14 @@
 const SKILL_TOOL = 'skill';
 
 /**
+ * A call nested in a `run_code` program (DSH's PTC mode), logged as one event when
+ * it settles: `name`, `arguments` and `isError` together. Such calls never appear
+ * as `tool/call`, but the gate's guard does run on them, so a fold that ignored
+ * this event left PTC sessions with no way to clear the gate.
+ */
+const NESTED_CALL = 'tool/ptc-dispatch';
+
+/**
  * @typedef {object} SkillLoadState
  * @property {boolean} skillsLoaded - true once a skill load has succeeded.
  * @property {string | undefined} loadedSkill - the name of the first skill loaded.
@@ -81,13 +89,31 @@ export function foldSkillLoads(state, event) {
     // `skill` call commits `message.isError === true` and no `data.error`.
     if (message.isError === true) return { ...state, pending };
 
-    const loadedSkill = state.loadedSkill ?? requested;
-    const previous = state.loadedSkills ?? [];
-    const loadedSkills = previous.includes(requested) ? previous : [...previous, requested];
-    return { ...state, skillsLoaded: true, loadedSkill, loadedSkills, pending };
+    return { ...withLoadedSkill(state, requested), pending };
+  }
+
+  if (type === NESTED_CALL) {
+    if (data.name !== SKILL_TOOL || data.isError !== false) return state;
+    const name = skillNameArgument(data.arguments);
+    return name === undefined ? state : withLoadedSkill(state, name);
   }
 
   return state;
+}
+
+/**
+ * @param {SkillLoadState} state - current fold state (not mutated).
+ * @param {string} name - a skill that loaded successfully.
+ * @returns {SkillLoadState} the state with that load recorded.
+ */
+function withLoadedSkill(state, name) {
+  const previous = state.loadedSkills ?? [];
+  return {
+    ...state,
+    skillsLoaded: true,
+    loadedSkill: state.loadedSkill ?? name,
+    loadedSkills: previous.includes(name) ? previous : [...previous, name]
+  };
 }
 
 /**
